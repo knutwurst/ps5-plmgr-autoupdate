@@ -87,7 +87,7 @@ static const char CONFIG_TEMPLATE[] =
 
 static void
 load_config(au_config *cfg) {
-    static char text[8192];
+    static char text[16384];
     size_t      n;
     FILE       *f = fopen(CONFIG_FILE, "r");
 
@@ -103,6 +103,7 @@ load_config(au_config *cfg) {
     n = fread(text, 1, sizeof(text), f);
     fclose(f);
     au_parse_config(text, n, cfg);
+    if (n == sizeof(text)) cfg->overflow = 1; /* file may continue */
 }
 
 /* 0 = reply with body, -1 = no usable reply */
@@ -110,6 +111,19 @@ static int
 call(const char *method, const char *path, int timeout_s, char *buf,
      const char **body, size_t *blen, int *status) {
     return au_http(method, path, timeout_s, buf, AU_BUF, status, body, blen);
+}
+
+static char g_tried[AU_MAX_ITEMS * 2][AU_SLOT_MAX];
+static int  g_ntried;
+
+/* 1 if this slot was already tried in this run, or the table is full */
+static int
+mark_tried(const char *slot) {
+    for (int i = 0; i < g_ntried; i++)
+        if (!strcmp(g_tried[i], slot)) return 1;
+    if (g_ntried >= (int)(sizeof(g_tried) / sizeof(*g_tried))) return 1;
+    snprintf(g_tried[g_ntried++], AU_SLOT_MAX, "%s", slot);
+    return 0;
 }
 
 static int
@@ -218,6 +232,12 @@ main(void) {
           cfg.mode == AU_MODE_ALL ? "all" :
           cfg.mode == AU_MODE_ONLY ? "only" : "INVALID",
           cfg.nskip, cfg.nonly, cfg.ignored ? ", some lines ignored" : "");
+    if (cfg.overflow) {
+        logf_("the config has more than %d ids per list or is larger than %d "
+              "bytes, nothing is updated until that is fixed, exiting",
+              AU_MAX_SKIP, 16384);
+        return 0;
+    }
     if (cfg.mode == AU_MODE_INVALID) {
         logf_("mode must be \"all\" or \"only\", nothing is updated until "
               "that is fixed, exiting");
@@ -253,12 +273,17 @@ main(void) {
         refresh = !seen_source(sources, &nsrc, it->source_url);
         snprintf(path, sizeof(path), "api/v1/status?id=%s%s", it->id,
                  refresh ? "&refresh=1" : "");
+        err[0] = '\0';
         if (call("GET", path, refresh ? 120 : 30, buf, &body, &blen,
-                 &status) ||
-            au_parse_status(body, blen, slots, AU_MAX_SLOTS, &nslots, err,
+                 &status)) {
+            logf_("%s: status failed (no reply), skipped", it->id);
+            failed++;
+            continue;
+        }
+        if (au_parse_status(body, blen, slots, AU_MAX_SLOTS, &nslots, err,
                             sizeof(err))) {
-            logf_("%s: status failed (%s), skipped", it->id,
-                  status ? "bad reply" : "no reply");
+            logf_("%s: status failed (%s, HTTP %d), skipped", it->id, err,
+                  status);
             failed++;
             continue;
         }
@@ -273,11 +298,19 @@ main(void) {
                 failed++;
                 continue;
             }
-            if (!s->update_available) continue;
+            if (!s->update_available) {
+                logf_("%s: up to date (%s)", it->id, s->installed);
+                continue;
+            }
             if (!au_should_update(s)) {
                 logf_("%s: update %s -> %s exists but cannot be installed (%s)",
                       it->id, s->installed, s->latest,
                       s->reason[0] ? s->reason : "not updatable");
+                continue;
+            }
+            if (mark_tried(s->slot)) {
+                logf_("%s: %s already handled in this run, skipped", it->id,
+                      s->slot);
                 continue;
             }
             r = update_slot(it, s, buf, summary, sizeof(summary));

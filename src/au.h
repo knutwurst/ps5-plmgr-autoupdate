@@ -16,7 +16,7 @@
 #define AU_CODE_MAX  48
 #define AU_MAX_ITEMS 128
 #define AU_MAX_SKIP  64
-#define AU_MAX_SLOTS 8
+#define AU_MAX_SLOTS 16
 
 typedef struct {
     char id[AU_ID_MAX];
@@ -52,7 +52,7 @@ int au_parse_installed(const char *body, size_t n, au_item *out, int max,
                        int *count, int *truncated);
 
 /* GET /api/v1/status. 0 = ok:true. -1 = anything else, err gets the error
- * code (or "bad_response"). */
+ * code, "bad_response" or "too_many_slots". Repeated slot keys are dropped. */
 int au_parse_status(const char *body, size_t n, au_slot *out, int max,
                     int *count, char *err, size_t ecap);
 
@@ -77,12 +77,14 @@ int au_urlencode(const char *in, char *out, size_t cap);
  *   only = id id, id
  * "skip" and "only" may appear several times, ids are separated by spaces or
  * commas. A bad mode value sets AU_MODE_INVALID, the caller must then update
- * nothing. Unknown keys and invalid ids are counted in ignored. */
+ * nothing. Unknown keys and invalid ids are counted in ignored. An entry
+ * that did not fit sets overflow, the caller must then update nothing too. */
 typedef enum { AU_MODE_ALL = 0, AU_MODE_ONLY, AU_MODE_INVALID } au_mode;
 
 typedef struct {
     au_mode mode;
     int     nskip, nonly, ignored;
+    int     overflow; /* a list was full, an entry was lost: unsafe to run */
     char    skip[AU_MAX_SKIP][AU_ID_MAX];
     char    only[AU_MAX_SKIP][AU_ID_MAX];
 } au_config;

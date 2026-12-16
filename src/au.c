@@ -159,10 +159,20 @@ au_parse_status(const char *body, size_t n, au_slot *out, int max,
         char     kind[16];
         au_slot *d;
 
-        if (*count >= max) break;
+        char     key[AU_SLOT_MAX];
+        int      dup = 0;
+
+        if (get_str(el, "slot", key, sizeof(key))) continue;
+        for (int i = 0; i < *count; i++)
+            if (!strcmp(out[i].slot, key)) dup = 1;
+        if (dup) continue;
+        if (*count >= max) {
+            set_err(err, ecap, "too_many_slots");
+            return -1;
+        }
         d = &out[*count];
         memset(d, 0, sizeof(*d));
-        if (get_str(el, "slot", d->slot, sizeof(d->slot))) continue;
+        memcpy(d->slot, key, sizeof(key) < sizeof(d->slot) ? sizeof(key) : sizeof(d->slot));
         if (!get_str(el, "kind", kind, sizeof(kind)))
             d->is_repo = !strcmp(kind, "repo");
         get_str(el, "installed_version", d->installed, sizeof(d->installed));
@@ -237,7 +247,7 @@ list_has(const char ids[][AU_ID_MAX], int count, const char *id) {
 /* appends the ids found in v (len bytes) to ids */
 static void
 add_ids(const char *v, size_t len, char ids[][AU_ID_MAX], int *count,
-        int *ignored) {
+        int *ignored, int *overflow) {
     size_t i = 0;
 
     while (i < len) {
@@ -253,7 +263,7 @@ add_ids(const char *v, size_t len, char ids[][AU_ID_MAX], int *count,
         tok[i - start] = '\0';
         if (!au_id_valid(tok)) { (*ignored)++; continue; }
         if (list_has(ids, *count, tok)) continue;
-        if (*count >= AU_MAX_SKIP) { (*ignored)++; continue; }
+        if (*count >= AU_MAX_SKIP) { (*ignored)++; *overflow = 1; continue; }
         memcpy(ids[*count], tok, strlen(tok) + 1);
         (*count)++;
     }
@@ -294,9 +304,9 @@ au_parse_config(const char *text, size_t n, au_config *c) {
                 else if (vl == 4 && !strncasecmp(vs, "only", 4)) c->mode = AU_MODE_ONLY;
                 else c->mode = AU_MODE_INVALID;
             } else if (!strcmp(key, "skip")) {
-                add_ids(vs, vl, c->skip, &c->nskip, &c->ignored);
+                add_ids(vs, vl, c->skip, &c->nskip, &c->ignored, &c->overflow);
             } else if (!strcmp(key, "only")) {
-                add_ids(vs, vl, c->only, &c->nonly, &c->ignored);
+                add_ids(vs, vl, c->only, &c->nonly, &c->ignored, &c->overflow);
             } else {
                 c->ignored++;
             }

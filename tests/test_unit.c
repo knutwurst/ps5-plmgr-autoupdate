@@ -84,6 +84,13 @@ test_errors(void) {
     CHECK(status_of("{\"ok\":true}", err) && !strcmp(err, "bad_response"));
     CHECK(status_of("{\"ok\":\"true\",\"slots\":[]}", err));
     CHECK(!status_of("{\"ok\":true,\"slots\":[]}", err));
+    {   /* more slots than fit: refused. a repeated slot key counts once */
+        const char *three = "{\"ok\":true,\"slots\":[{\"slot\":\"a\"},{\"slot\":\"b\"},{\"slot\":\"c\"}]}";
+        const char *dups = "{\"ok\":true,\"slots\":[{\"slot\":\"a\"},{\"slot\":\"a\"},{\"slot\":\"b\"}]}";
+        au_slot sl[2]; int c;
+        CHECK(au_parse_status(three, strlen(three), sl, 2, &c, err, sizeof(err)) && !strcmp(err, "too_many_slots"));
+        CHECK(!au_parse_status(dups, strlen(dups), sl, 2, &c, err, sizeof(err)) && c == 2);
+    }
     /* a slot missing every optional field must not update */
     {
         au_slot sl[2]; int c;
@@ -137,7 +144,7 @@ test_slots_and_config(void) {
         o += (size_t)snprintf(many, sizeof(many), "skip =");
         for (int i = 0; i < 100; i++) o += (size_t)snprintf(many + o, sizeof(many) - o, " id%d", i);
         au_parse_config(many, o, &c);
-        CHECK(c.nskip == AU_MAX_SKIP && c.ignored == 100 - AU_MAX_SKIP);
+        CHECK(c.nskip == AU_MAX_SKIP && c.ignored == 100 - AU_MAX_SKIP && c.overflow);
     }
 }
 
