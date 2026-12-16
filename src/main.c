@@ -188,10 +188,10 @@ update_slot(const au_item *item, const au_slot *s, char *buf, char *summary,
 int
 main(void) {
     static au_config cfg;
+    static char      buf[AU_BUF]; /* replies, one at a time */
     static char sources[AU_MAX_SOURCES][AU_URL_MAX];
     static au_item items[AU_MAX_ITEMS];
     au_slot        slots[AU_MAX_SLOTS];
-    char          *buf = malloc(AU_BUF);
     const char    *body;
     size_t         blen;
     int            status, nitems = 0, trunc = 0, nsrc = 0;
@@ -202,7 +202,6 @@ main(void) {
     logf_("ps5-plmgr-autoupdate %s \xC2\xB7 Copyright \xC2\xA9 2026 Knutwurst \xC2\xB7 "
           "https://github.com/Knutwurst/ps5-plmgr-autoupdate", AU_VERSION);
     logf_("started");
-    if (!buf) { logf_("out of memory"); return 1; }
 
     au_platform_set_name("plmgr-autoupdate");
     if (au_platform_other_running("plmgr-autoupdate")) {
