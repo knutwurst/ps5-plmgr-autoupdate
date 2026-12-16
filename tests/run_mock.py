@@ -131,7 +131,7 @@ def main():
                   "charlie: updated v1 -> v2", "echo: FAILED v1 -> v2: download_failed",
                   "bravo: on the skip list", "delta: catalog could not be refreshed",
                   "ps5-plmgr-autoupdate: updated v1 -> v2", "done: 3 updated, 2 failed"],
-                 "3 updated (alpha, charlie, ps5-plmgr-autoupdate), 2 failed")
+                 "Updated: alpha, charlie, ps5-plmgr-autoupdate\nRestart the console to apply the changes. 2 failed, see update.log")
     # no config file: the default updates everything and writes the template
     fails += run("default, no config file", None,
                  ["alpha", "bravo", "charlie", "charlie", "echo", me], all_status,

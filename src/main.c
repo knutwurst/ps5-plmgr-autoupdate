@@ -344,12 +344,23 @@ main(void) {
     }
 
     logf_("done: %d updated, %d failed", updated, failed);
+    if (updated)
+        logf_("restart the console so the updated payloads start in their new "
+              "versions");
     n = (size_t)snprintf(msg, sizeof(msg), "%s %s by %s\n", AU_NAME,
                          AU_VERSION, AU_AUTHOR);
-    if (updated)
-        snprintf(msg + n, sizeof(msg) - n, "%d updated (%s), %d failed",
-                 updated, summary, failed);
-    else if (failed)
+    if (updated) {
+        n += (size_t)snprintf(msg + n, sizeof(msg) - n, "Updated: %s\n",
+                              summary);
+        if (n >= sizeof(msg)) n = sizeof(msg) - 1;
+        snprintf(msg + n, sizeof(msg) - n, "Restart the console to apply "
+                 "the changes.");
+        if (failed) {
+            n = strlen(msg);
+            snprintf(msg + n, sizeof(msg) - n, " %d failed, see update.log",
+                     failed);
+        }
+    } else if (failed)
         snprintf(msg + n, sizeof(msg) - n, "Nothing updated, %d failed. See "
                  "update.log", failed);
     else

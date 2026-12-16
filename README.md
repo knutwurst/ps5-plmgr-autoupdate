@@ -94,7 +94,8 @@ characters are ignored and counted in the log.
    verifies the checksum and replaces the old version. If anything fails, the
    old version stays. If the Payload Manager is busy, the updater waits and
    tries again, up to four times.
-5. It shows one notification and exits.
+5. It shows a notification that lists the updated payloads and asks you to
+   restart the console, and exits. It does not restart any payload itself.
 
 Every payload is tried at most once per run. A failed update is logged and
 skipped, not repeated. An updated payload uses its new version the next time
