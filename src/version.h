@@ -6,6 +6,10 @@
 #define AU_VERSION_H
 
 #define AU_VERSION "0.1.0"
+#define AU_NAME "Payload Updater"
+#define AU_AUTHOR "Knutwurst"
+#define AU_COPYRIGHT "Copyright (C) 2026 Knutwurst"
+#define AU_URL "https://github.com/Knutwurst/ps5-plmgr-autoupdate"
 /* catalog id in payloads.json. never changes between versions */
 #define AU_SELF_ID "ps5-plmgr-autoupdate"
 

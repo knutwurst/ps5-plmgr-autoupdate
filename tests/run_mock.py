@@ -112,7 +112,8 @@ def run(name, config, want_posts, want_status, want_log, want_notify=None,
     for needle in want_log:
         check(needle in log, f"log has: {needle}")
     if want_notify:
-        check(f"NOTIFY: {want_notify}" in r.stdout, "notification")
+        check(want_notify in r.stdout, "notification")
+        check("NOTIFY: Payload Updater 0.1.0 by Knutwurst\nCopyright (C) 2026 Knutwurst" in r.stdout, "startup popup")
     check(os.path.exists("build/data/config.txt"), "config.txt exists afterwards")
     return fails
 
@@ -130,7 +131,7 @@ def main():
                   "charlie: updated v1 -> v2", "echo: FAILED v1 -> v2: download_failed",
                   "bravo: on the skip list", "delta: catalog could not be refreshed",
                   "ps5-plmgr-autoupdate: updated v1 -> v2", "done: 3 updated, 2 failed"],
-                 "Payload updates: 3 installed (alpha, charlie, ps5-plmgr-autoupdate), 2 failed")
+                 "3 updated (alpha, charlie, ps5-plmgr-autoupdate), 2 failed")
     # no config file: the default updates everything and writes the template
     fails += run("default, no config file", None,
                  ["alpha", "bravo", "charlie", "charlie", "echo", me], all_status,
@@ -142,7 +143,7 @@ def main():
                   "bravo: updated v1 -> v2", "done: 1 updated, 0 failed"])
     fails += run("only, empty list", "mode = only\n", [], [],
                  ["the only list is empty", "done: 0 updated, 0 failed"],
-                 "Payload updates: everything is up to date")
+                 "Everything is up to date")
     fails += run("invalid mode", "mode = onyl\n", [], [],
                  ["mode INVALID", "nothing is updated until that is fixed"])
     if fails:

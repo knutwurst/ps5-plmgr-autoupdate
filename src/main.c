@@ -36,6 +36,12 @@
 #define AU_LOG_ROTATE (64 * 1024)
 #define AU_BUF (256 * 1024)
 
+/* stays in the binary, so "strings" shows who wrote it and under which
+ * license, same as the notice in the source files */
+static const char au_legal[] __attribute__((used)) =
+    "ps5-plmgr-autoupdate " AU_VERSION " | " AU_COPYRIGHT " | "
+    "GPL-3.0-or-later with additional terms, see NOTICE | " AU_URL;
+
 #define LOG_FILE  AU_DATA_DIR "/update.log"
 #define LOG_OLD   AU_DATA_DIR "/update.log.old"
 #define CONFIG_FILE AU_DATA_DIR "/config.txt"
@@ -196,11 +202,11 @@ main(void) {
     size_t         blen;
     int            status, nitems = 0, trunc = 0, nsrc = 0;
     int            updated = 0, failed = 0, enabled = 0, ok = 0;
-    char           ver[32], summary[160] = "", msg[256];
+    char           ver[32], summary[160] = "", msg[320];
+    size_t         n;
 
     open_log();
-    logf_("ps5-plmgr-autoupdate %s \xC2\xB7 Copyright \xC2\xA9 2026 Knutwurst \xC2\xB7 "
-          "https://github.com/Knutwurst/ps5-plmgr-autoupdate", AU_VERSION);
+    logf_("%s", au_legal);
     logf_("started");
 
     au_platform_set_name("plmgr-autoupdate");
@@ -208,6 +214,10 @@ main(void) {
         logf_("another instance is running, exiting");
         return 0;
     }
+
+    snprintf(msg, sizeof(msg), "%s %s by %s\n%s", AU_NAME, AU_VERSION,
+             AU_AUTHOR, AU_COPYRIGHT);
+    au_platform_notify(msg);
 
     sleep(AU_START_DELAY_S);
 
@@ -334,14 +344,16 @@ main(void) {
     }
 
     logf_("done: %d updated, %d failed", updated, failed);
+    n = (size_t)snprintf(msg, sizeof(msg), "%s %s by %s\n", AU_NAME,
+                         AU_VERSION, AU_AUTHOR);
     if (updated)
-        snprintf(msg, sizeof(msg), "Payload updates: %d installed (%s), %d "
-                 "failed", updated, summary, failed);
+        snprintf(msg + n, sizeof(msg) - n, "%d updated (%s), %d failed",
+                 updated, summary, failed);
     else if (failed)
-        snprintf(msg, sizeof(msg), "Payload updates: nothing installed, %d "
-                 "failed. See update.log", failed);
+        snprintf(msg + n, sizeof(msg) - n, "Nothing updated, %d failed. See "
+                 "update.log", failed);
     else
-        snprintf(msg, sizeof(msg), "Payload updates: everything is up to date");
+        snprintf(msg + n, sizeof(msg) - n, "Everything is up to date");
     au_platform_notify(msg);
     return 0;
 }
