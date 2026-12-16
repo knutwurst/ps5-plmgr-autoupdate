@@ -82,16 +82,17 @@ class H(BaseHTTPRequestHandler):
                         "previous_version": "v1", "version": "v2"})
 
 
-def main():
-    srv = HTTPServer(("127.0.0.1", PORT), H)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+def run(name, config, want_posts, want_status, want_log, want_notify=None,
+        want_exit_quiet=False):
+    STATE["log"].clear()
+    STATE["bad"].clear()
+    STATE["charlie_busy"] = 1
     shutil.rmtree("build/data", ignore_errors=True)
     os.makedirs("build/data")
-    open("build/data/skip.txt", "w").write("# test\nbravo\n")
+    if config is not None:
+        open("build/data/config.txt", "w").write(config)
     r = subprocess.run(["build/host_main"], capture_output=True, text=True, timeout=60)
-    print(r.stdout)
-    if r.stderr:
-        print(r.stderr)
+    print(f"--- {name}\n{r.stdout}{r.stderr}")
     fails = []
 
     def check(c, what):
@@ -99,22 +100,48 @@ def main():
             fails.append(what)
 
     check(r.returncode == 0, "exit code 0")
-    posts = [(p[1], p[2]["slot"][0]) for p in STATE["log"] if p[0] == "POST"]
-    got = [s for _, s in posts]
-    check(got == ["repo/alpha@abcd1234", "repo/charlie@abcd1234", "repo/charlie@abcd1234",
-                  "repo/echo@abcd1234"], f"POST sequence {got}")
+    got = [p[2]["slot"][0] for p in STATE["log"] if p[0] == "POST"]
+    check(got == [f"repo/{w}@abcd1234" for w in want_posts], f"POST sequence {got}")
     check(not STATE["bad"], f"POSTs without the header or with Origin: {STATE['bad']}")
-    status = [(g[2]["id"][0], "refresh" in g[2]) for g in STATE["log"] if g[1] == "/api/v1/status"]
-    check(status == [("alpha", True), ("charlie", True), ("delta", False), ("echo", False),
-                     ("foxtrot", False)], f"status calls {status}")
+    status = [g[2]["id"][0] for g in STATE["log"] if g[1] == "/api/v1/status"]
+    check(status == want_status, f"status calls {status}")
     log = open("build/data/update.log").read()
-    for needle in ["alpha: updated v1 -> v2", "charlie: Payload Manager is busy",
-                   "charlie: updated v1 -> v2", "echo: FAILED v1 -> v2: download_failed",
-                   "bravo: on the skip list", "delta: catalog could not be refreshed",
-                   "done: 2 updated, 2 failed"]:
+    for needle in want_log:
         check(needle in log, f"log has: {needle}")
     check("ps5-plmgr-autoupdate:" not in log, "did not touch itself")
-    check("NOTIFY: Payload updates: 2 installed (alpha, charlie), 2 failed" in r.stdout, "notification")
+    if want_notify:
+        check(f"NOTIFY: {want_notify}" in r.stdout, "notification")
+    check(os.path.exists("build/data/config.txt"), "config.txt exists afterwards")
+    return fails
+
+
+def main():
+    srv = HTTPServer(("127.0.0.1", PORT), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    fails = []
+    all_status = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"]
+    fails += run("skip list", "mode = all\nskip = bravo\n",
+                 ["alpha", "charlie", "charlie", "echo"],
+                 ["alpha", "charlie", "delta", "echo", "foxtrot"],
+                 ["alpha: updated v1 -> v2", "charlie: Payload Manager is busy",
+                  "charlie: updated v1 -> v2", "echo: FAILED v1 -> v2: download_failed",
+                  "bravo: on the skip list", "delta: catalog could not be refreshed",
+                  "done: 2 updated, 2 failed"],
+                 "Payload updates: 2 installed (alpha, charlie), 2 failed")
+    # no config file: the default updates everything and writes the template
+    fails += run("default, no config file", None,
+                 ["alpha", "bravo", "charlie", "charlie", "echo"], all_status,
+                 ["config build/data/config.txt: mode all, 0 skip, 0 only",
+                  "bravo: updated v1 -> v2", "done: 3 updated, 2 failed"])
+    fails += run("only", "mode = only\nonly = bravo charlie\nskip = charlie\n",
+                 ["bravo"], ["bravo"],
+                 ["alpha: not on the only list", "charlie: on the skip list",
+                  "bravo: updated v1 -> v2", "done: 1 updated, 0 failed"])
+    fails += run("only, empty list", "mode = only\n", [], [],
+                 ["the only list is empty", "done: 0 updated, 0 failed"],
+                 "Payload updates: everything is up to date")
+    fails += run("invalid mode", "mode = onyl\n", [], [],
+                 ["mode INVALID", "nothing is updated until that is fixed"])
     if fails:
         print("MOCK RUN FAILED:\n  " + "\n  ".join(fails))
         sys.exit(1)

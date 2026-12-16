@@ -70,12 +70,28 @@ int au_slot_valid(const char *slot);
 /* percent-encodes everything except [A-Za-z0-9._-]. 0 = ok */
 int au_urlencode(const char *in, char *out, size_t cap);
 
-/* one catalog id per line, "#" starts a comment, blanks ignored, invalid
- * lines dropped. returns the number of ids stored */
-int au_parse_skiplist(const char *text, size_t n,
-                      char ids[][AU_ID_MAX], int max);
+/* config.txt, lines of "key = value", "#" starts a comment:
+ *   mode = all | only     all (default): update everything except "skip"
+ *                         only: update just the ids listed under "only"
+ *   skip = id id, id      never update these (wins over "only")
+ *   only = id id, id
+ * "skip" and "only" may appear several times, ids are separated by spaces or
+ * commas. A bad mode value sets AU_MODE_INVALID, the caller must then update
+ * nothing. Unknown keys and invalid ids are counted in ignored. */
+typedef enum { AU_MODE_ALL = 0, AU_MODE_ONLY, AU_MODE_INVALID } au_mode;
 
-int au_is_skipped(const char *id, const char ids[][AU_ID_MAX], int count);
+typedef struct {
+    au_mode mode;
+    int     nskip, nonly, ignored;
+    char    skip[AU_MAX_SKIP][AU_ID_MAX];
+    char    only[AU_MAX_SKIP][AU_ID_MAX];
+} au_config;
+
+void au_parse_config(const char *text, size_t n, au_config *c);
+
+typedef enum { AU_ALLOW = 0, AU_SKIPPED, AU_NOT_LISTED } au_verdict;
+
+au_verdict au_check_allowed(const au_config *c, const char *id);
 
 /* strip headers from a raw HTTP/1.x reply. 0 = ok. Refuses chunked bodies. */
 int au_http_split(const char *raw, size_t n, int *status, const char **body,

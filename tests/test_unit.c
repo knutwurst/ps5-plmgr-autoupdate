@@ -101,20 +101,44 @@ test_errors(void) {
 }
 
 static void
-test_slots_and_skiplist(void) {
-    char enc[64], ids[AU_MAX_SKIP][AU_ID_MAX];
-    const char *t = "# comment\n  kstuff-ng  # trailing\n\nbad id\n../x\nonionhen\r\nlast-no-newline";
-    int n;
+test_slots_and_config(void) {
+    char       enc[64];
+    static au_config c;
+    const char *t = "# comment\n  MODE = Only  # trailing\nskip = kstuff-ng, bad id\n"
+                    "only=onionhen ftpsrv\r\nOnly: nope\nonly = ../x\nfoo = bar\n"
+                    "skip = kstuff-ng last-no-newline";
 
     CHECK(au_slot_valid("repo/ftpsrv@e8cce5d1"));
     CHECK(!au_slot_valid("repo/a b") && !au_slot_valid("repo/a?x=1") && !au_slot_valid("") && !au_slot_valid("a\nb"));
     CHECK(!au_urlencode("repo/ftpsrv@e8cce5d1", enc, sizeof(enc)) && !strcmp(enc, "repo%2Fftpsrv%40e8cce5d1"));
     CHECK(au_urlencode("repo/ftpsrv@e8cce5d1", enc, 10));
-    n = au_parse_skiplist(t, strlen(t), ids, AU_MAX_SKIP);
-    CHECK(n == 3 && !strcmp(ids[0], "kstuff-ng") && !strcmp(ids[1], "onionhen") && !strcmp(ids[2], "last-no-newline"));
-    CHECK(au_is_skipped("onionhen", (const char (*)[AU_ID_MAX])ids, n) && !au_is_skipped("ftpsrv", (const char (*)[AU_ID_MAX])ids, n));
-    CHECK(au_parse_skiplist("", 0, ids, AU_MAX_SKIP) == 0);
-    CHECK(au_parse_skiplist("a\nb\nc\n", 6, ids, 2) == 2);
+
+    au_parse_config(t, strlen(t), &c);
+    CHECK(c.mode == AU_MODE_ONLY);
+    CHECK(c.nskip == 4 && !strcmp(c.skip[0], "kstuff-ng") && !strcmp(c.skip[1], "bad") && !strcmp(c.skip[2], "id") && !strcmp(c.skip[3], "last-no-newline"));
+    CHECK(c.nonly == 2 && !strcmp(c.only[0], "onionhen") && !strcmp(c.only[1], "ftpsrv"));
+    CHECK(c.ignored == 3); /* "Only: nope", "../x", "foo = bar" */
+    CHECK(au_check_allowed(&c, "onionhen") == AU_ALLOW);
+    CHECK(au_check_allowed(&c, "other") == AU_NOT_LISTED);
+    CHECK(au_check_allowed(&c, "kstuff-ng") == AU_SKIPPED);
+
+    au_parse_config("", strlen(""), &c);                       /* default: everything */
+    CHECK(c.mode == AU_MODE_ALL && au_check_allowed(&c, "anything") == AU_ALLOW);
+    au_parse_config("mode=all\nskip=a\nonly=b", strlen("mode=all\nskip=a\nonly=b"), &c);
+    CHECK(au_check_allowed(&c, "a") == AU_SKIPPED && au_check_allowed(&c, "z") == AU_ALLOW);
+    au_parse_config("mode = onyl\n", strlen("mode = onyl\n"), &c);
+    CHECK(c.mode == AU_MODE_INVALID);
+    au_parse_config("mode = only\n", strlen("mode = only\n"), &c);         /* empty only list */
+    CHECK(c.mode == AU_MODE_ONLY && au_check_allowed(&c, "a") == AU_NOT_LISTED);
+    au_parse_config("mode=all\nmode=only", strlen("mode=all\nmode=only"), &c);   /* last mode wins */
+    CHECK(c.mode == AU_MODE_ONLY);
+    {
+        char many[4096]; size_t o = 0;
+        o += (size_t)snprintf(many, sizeof(many), "skip =");
+        for (int i = 0; i < 100; i++) o += (size_t)snprintf(many + o, sizeof(many) - o, " id%d", i);
+        au_parse_config(many, o, &c);
+        CHECK(c.nskip == AU_MAX_SKIP && c.ignored == 100 - AU_MAX_SKIP);
+    }
 }
 
 static void
@@ -150,6 +174,7 @@ fuzz_doc(const char *doc, size_t n) {
         au_parse_status(b, len, sl, AU_MAX_SLOTS, &c, err, sizeof(err));
         au_parse_update(b, len, &up, err, sizeof(err));
         au_parse_info(b, len, &e, ver, sizeof(ver));
+        { static au_config cf; au_parse_config(b, len, &cf); }
         free(b);
     }
     for (size_t i = 0; i < n; i++) {
@@ -201,7 +226,7 @@ int
 main(void) {
     test_fixtures();
     test_errors();
-    test_slots_and_skiplist();
+    test_slots_and_config();
     test_http();
     test_robustness();
     printf("%d checks, %d failed\n", checks, fails);

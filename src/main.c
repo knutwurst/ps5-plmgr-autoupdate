@@ -37,7 +37,7 @@
 
 #define LOG_FILE  AU_DATA_DIR "/update.log"
 #define LOG_OLD   AU_DATA_DIR "/update.log.old"
-#define SKIP_FILE AU_DATA_DIR "/skip.txt"
+#define CONFIG_FILE AU_DATA_DIR "/config.txt"
 
 static FILE *g_log;
 
@@ -72,25 +72,37 @@ open_log(void) {
     g_log = fopen(LOG_FILE, "a");
 }
 
-static int
-load_skiplist(char ids[][AU_ID_MAX]) {
-    char   text[4096];
-    size_t n;
-    FILE  *f = fopen(SKIP_FILE, "r");
+static const char CONFIG_TEMPLATE[] =
+    "# ps5-plmgr-autoupdate configuration\n"
+    "#\n"
+    "# mode = all   update every installed payload (default)\n"
+    "# mode = only  update only the ids listed under \"only\"\n"
+    "#\n"
+    "# \"skip\" ids are never updated, in both modes. Use catalog ids, for\n"
+    "# example kstuff-ng or onionhen. Separate ids with spaces or commas. The\n"
+    "# keys may appear more than once.\n"
+    "mode = all\n"
+    "# skip = kstuff-ng\n"
+    "# only = onionhen ftpsrv\n";
+
+static void
+load_config(au_config *cfg) {
+    static char text[8192];
+    size_t      n;
+    FILE       *f = fopen(CONFIG_FILE, "r");
 
     if (!f) {
-        f = fopen(SKIP_FILE, "w");
+        f = fopen(CONFIG_FILE, "w");
         if (f) {
-            fputs("# Catalog ids that must not be updated automatically,\n"
-                  "# one per line. Example:\n"
-                  "# kstuff-ng\n", f);
+            fputs(CONFIG_TEMPLATE, f);
             fclose(f);
         }
-        return 0;
+        au_parse_config(CONFIG_TEMPLATE, sizeof(CONFIG_TEMPLATE) - 1, cfg);
+        return;
     }
     n = fread(text, 1, sizeof(text), f);
     fclose(f);
-    return au_parse_skiplist(text, n, ids, AU_MAX_SKIP);
+    au_parse_config(text, n, cfg);
 }
 
 /* 0 = reply with body, -1 = no usable reply */
@@ -160,14 +172,14 @@ update_slot(const au_item *item, const au_slot *s, char *buf, char *summary,
 
 int
 main(void) {
-    static char skip[AU_MAX_SKIP][AU_ID_MAX];
+    static au_config cfg;
     static char sources[AU_MAX_SOURCES][AU_URL_MAX];
     static au_item items[AU_MAX_ITEMS];
     au_slot        slots[AU_MAX_SLOTS];
     char          *buf = malloc(AU_BUF);
     const char    *body;
     size_t         blen;
-    int            status, nskip, nitems = 0, trunc = 0, nsrc = 0;
+    int            status, nitems = 0, trunc = 0, nsrc = 0;
     int            updated = 0, failed = 0, enabled = 0, ok = 0;
     char           ver[32], summary[160] = "", msg[256];
 
@@ -201,9 +213,18 @@ main(void) {
     }
     logf_("Payload Manager %s, API enabled", ver);
 
-    nskip = load_skiplist(skip);
-    logf_("skip list: %d entr%s (%s)", nskip, nskip == 1 ? "y" : "ies",
-          SKIP_FILE);
+    load_config(&cfg);
+    logf_("config %s: mode %s, %d skip, %d only%s", CONFIG_FILE,
+          cfg.mode == AU_MODE_ALL ? "all" :
+          cfg.mode == AU_MODE_ONLY ? "only" : "INVALID",
+          cfg.nskip, cfg.nonly, cfg.ignored ? ", some lines ignored" : "");
+    if (cfg.mode == AU_MODE_INVALID) {
+        logf_("mode must be \"all\" or \"only\", nothing is updated until "
+              "that is fixed, exiting");
+        return 0;
+    }
+    if (cfg.mode == AU_MODE_ONLY && !cfg.nonly)
+        logf_("mode is only, but the only list is empty: nothing to update");
 
     if (call("GET", "list_payloads", 30, buf, &body, &blen, &status) ||
         status != 200 ||
@@ -218,10 +239,13 @@ main(void) {
         const au_item *it = &items[i];
         char           path[160], err[AU_CODE_MAX];
         int            nslots = 0, refresh;
+        au_verdict     verdict;
 
         if (!strcmp(it->id, AU_SELF_ID) || !strcmp(it->id, "pldmgr")) continue;
-        if (au_is_skipped(it->id, (const char (*)[AU_ID_MAX])skip, nskip)) {
-            logf_("%s: on the skip list", it->id);
+        verdict = au_check_allowed(&cfg, it->id);
+        if (verdict != AU_ALLOW) {
+            logf_("%s: %s", it->id, verdict == AU_SKIPPED ?
+                  "on the skip list" : "not on the only list");
             continue;
         }
         /* refresh=1 once per source: it only reloads the catalogs of the

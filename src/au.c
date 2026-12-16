@@ -7,6 +7,7 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 static int
 get_str(jspan obj, const char *key, char *out, size_t cap) {
@@ -226,41 +227,90 @@ au_urlencode(const char *in, char *out, size_t cap) {
     return 0;
 }
 
-int
-au_parse_skiplist(const char *text, size_t n, char ids[][AU_ID_MAX],
-                  int max) {
-    const char *p = text, *end = text + n;
-    int         count = 0;
+static int
+list_has(const char ids[][AU_ID_MAX], int count, const char *id) {
+    for (int i = 0; i < count; i++)
+        if (!strcmp(id, ids[i])) return 1;
+    return 0;
+}
 
-    while (p < end && count < max) {
+/* appends the ids found in v (len bytes) to ids */
+static void
+add_ids(const char *v, size_t len, char ids[][AU_ID_MAX], int *count,
+        int *ignored) {
+    size_t i = 0;
+
+    while (i < len) {
+        size_t start;
+        char   tok[AU_ID_MAX];
+
+        while (i < len && (isspace((unsigned char)v[i]) || v[i] == ',')) i++;
+        start = i;
+        while (i < len && !isspace((unsigned char)v[i]) && v[i] != ',') i++;
+        if (i == start) break;
+        if (i - start >= sizeof(tok)) { (*ignored)++; continue; }
+        memcpy(tok, v + start, i - start);
+        tok[i - start] = '\0';
+        if (!au_id_valid(tok)) { (*ignored)++; continue; }
+        if (list_has(ids, *count, tok)) continue;
+        if (*count >= AU_MAX_SKIP) { (*ignored)++; continue; }
+        memcpy(ids[*count], tok, strlen(tok) + 1);
+        (*count)++;
+    }
+}
+
+void
+au_parse_config(const char *text, size_t n, au_config *c) {
+    const char *p = text, *end = text + n;
+
+    memset(c, 0, sizeof(*c));
+    c->mode = AU_MODE_ALL;
+    while (p < end) {
         const char *eol = memchr(p, '\n', (size_t)(end - p));
-        const char *le = eol ? eol : end, *hash;
-        char        line[AU_ID_MAX + 8];
-        size_t      len;
+        const char *le = eol ? eol : end, *hash, *eq, *ke, *vs;
+        char        key[16];
 
         hash = memchr(p, '#', (size_t)(le - p));
         if (hash) le = hash;
         while (p < le && isspace((unsigned char)*p)) p++;
         while (le > p && isspace((unsigned char)le[-1])) le--;
-        len = (size_t)(le - p);
-        if (len && len < AU_ID_MAX) {
-            memcpy(line, p, len);
-            line[len] = '\0';
-            if (au_id_valid(line)) {
-                memcpy(ids[count], line, len + 1);
-                count++;
+        eq = p < le ? memchr(p, '=', (size_t)(le - p)) : NULL;
+        if (p < le && !eq) {
+            c->ignored++;
+        } else if (eq) {
+            size_t kl, vl;
+            ke = eq;
+            while (ke > p && isspace((unsigned char)ke[-1])) ke--;
+            vs = eq + 1;
+            while (vs < le && isspace((unsigned char)*vs)) vs++;
+            kl = (size_t)(ke - p);
+            vl = (size_t)(le - vs);
+            if (kl >= sizeof(key)) kl = 0;
+            for (size_t i = 0; i < kl; i++)
+                key[i] = (char)tolower((unsigned char)p[i]);
+            key[kl] = '\0';
+            if (!strcmp(key, "mode")) {
+                if (vl == 3 && !strncasecmp(vs, "all", 3)) c->mode = AU_MODE_ALL;
+                else if (vl == 4 && !strncasecmp(vs, "only", 4)) c->mode = AU_MODE_ONLY;
+                else c->mode = AU_MODE_INVALID;
+            } else if (!strcmp(key, "skip")) {
+                add_ids(vs, vl, c->skip, &c->nskip, &c->ignored);
+            } else if (!strcmp(key, "only")) {
+                add_ids(vs, vl, c->only, &c->nonly, &c->ignored);
+            } else {
+                c->ignored++;
             }
         }
         p = eol ? eol + 1 : end;
     }
-    return count;
 }
 
-int
-au_is_skipped(const char *id, const char ids[][AU_ID_MAX], int count) {
-    for (int i = 0; i < count; i++)
-        if (!strcmp(id, ids[i])) return 1;
-    return 0;
+au_verdict
+au_check_allowed(const au_config *c, const char *id) {
+    if (list_has(c->skip, c->nskip, id)) return AU_SKIPPED;
+    if (c->mode == AU_MODE_ONLY && !list_has(c->only, c->nonly, id))
+        return AU_NOT_LISTED;
+    return AU_ALLOW;
 }
 
 static int
