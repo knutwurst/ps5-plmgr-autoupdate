@@ -11,8 +11,8 @@ from urllib.parse import urlparse, parse_qs
 PORT = 18084
 SRC1 = "https://example.invalid/one.json"
 SRC2 = "https://example.invalid/two.json"
-ITEMS = [("alpha", SRC1), ("bravo", SRC1), ("charlie", SRC2), ("delta", SRC1),
-         ("echo", SRC2), ("foxtrot", SRC1), ("ps5-plmgr-autoupdate", SRC1)]
+ITEMS = [("ps5-plmgr-autoupdate", SRC1), ("alpha", SRC1), ("bravo", SRC1), ("charlie", SRC2), ("delta", SRC1),
+         ("echo", SRC2), ("foxtrot", SRC1)]
 STATE = {"charlie_busy": 1, "log": [], "bad": []}
 
 
@@ -32,6 +32,7 @@ STATUS = {
     "delta": [slot("delta", "v1", None, upd=False, stale=True)],
     "echo": [slot("echo", "v1", "v2")],              # download fails
     "foxtrot": [slot("foxtrot", "v3", "v3", upd=False)],
+    "ps5-plmgr-autoupdate": [slot("ps5-plmgr-autoupdate", "v1", "v2")],
 }
 
 
@@ -110,7 +111,6 @@ def run(name, config, want_posts, want_status, want_log, want_notify=None,
     log = open("build/data/update.log").read()
     for needle in want_log:
         check(needle in log, f"log has: {needle}")
-    check("ps5-plmgr-autoupdate:" not in log, "did not touch itself")
     if want_notify:
         check(f"NOTIFY: {want_notify}" in r.stdout, "notification")
     check(os.path.exists("build/data/config.txt"), "config.txt exists afterwards")
@@ -121,20 +121,21 @@ def main():
     srv = HTTPServer(("127.0.0.1", PORT), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     fails = []
-    all_status = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"]
+    me = "ps5-plmgr-autoupdate"
+    all_status = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", me]
     fails += run("skip list", "mode = all\nskip = bravo\n",
-                 ["alpha", "charlie", "charlie", "echo"],
-                 ["alpha", "charlie", "delta", "echo", "foxtrot"],
+                 ["alpha", "charlie", "charlie", "echo", me],
+                 ["alpha", "charlie", "delta", "echo", "foxtrot", me],
                  ["alpha: updated v1 -> v2", "charlie: Payload Manager is busy",
                   "charlie: updated v1 -> v2", "echo: FAILED v1 -> v2: download_failed",
                   "bravo: on the skip list", "delta: catalog could not be refreshed",
-                  "done: 2 updated, 2 failed"],
-                 "Payload updates: 2 installed (alpha, charlie), 2 failed")
+                  "ps5-plmgr-autoupdate: updated v1 -> v2", "done: 3 updated, 2 failed"],
+                 "Payload updates: 3 installed (alpha, charlie, ps5-plmgr-autoupdate), 2 failed")
     # no config file: the default updates everything and writes the template
     fails += run("default, no config file", None,
-                 ["alpha", "bravo", "charlie", "charlie", "echo"], all_status,
+                 ["alpha", "bravo", "charlie", "charlie", "echo", me], all_status,
                  ["config build/data/config.txt: mode all, 0 skip, 0 only",
-                  "bravo: updated v1 -> v2", "done: 3 updated, 2 failed"])
+                  "bravo: updated v1 -> v2", "done: 4 updated, 2 failed"])
     fails += run("only", "mode = only\nonly = bravo charlie\nskip = charlie\n",
                  ["bravo"], ["bravo"],
                  ["alpha: not on the only list", "charlie: on the skip list",

@@ -36,8 +36,10 @@ Tested with Payload Manager 0.6.6.
    seconds on its own, and up to a minute more for the Payload Manager to
    answer.
 
-The updater does not update itself. Use the Update button in the Payload
-Manager for that.
+The updater updates itself too, as the last step of a run. That works when you
+installed it from the source above. A file uploaded by hand is a "local" copy
+and has no source to update from. The new version starts the next time the
+updater runs. To turn this off, add `skip = ps5-plmgr-autoupdate` to the config.
 
 ## Configuration
 

@@ -257,13 +257,25 @@ main(void) {
     if (trunc) logf_("more than %d payloads installed, the rest is ignored",
                      AU_MAX_ITEMS);
 
+    /* the updater replaces its own stored file last, after everything else
+     * is done. the running copy keeps running, the new one starts next time */
+    for (int i = 0; i < nitems - 1; i++) {
+        if (!strcmp(items[i].id, AU_SELF_ID)) {
+            au_item self = items[i];
+            memmove(&items[i], &items[i + 1],
+                    (size_t)(nitems - 1 - i) * sizeof(items[0]));
+            items[nitems - 1] = self;
+            break;
+        }
+    }
+
     for (int i = 0; i < nitems; i++) {
         const au_item *it = &items[i];
         char           path[160], err[AU_CODE_MAX];
         int            nslots = 0, refresh;
         au_verdict     verdict;
 
-        if (!strcmp(it->id, AU_SELF_ID) || !strcmp(it->id, "pldmgr")) continue;
+        if (!strcmp(it->id, "pldmgr")) continue; /* never manageable */
         verdict = au_check_allowed(&cfg, it->id);
         if (verdict != AU_ALLOW) {
             logf_("%s: %s", it->id, verdict == AU_SKIPPED ?
