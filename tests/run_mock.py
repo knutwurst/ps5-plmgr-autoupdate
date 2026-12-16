@@ -113,7 +113,7 @@ def run(name, config, want_posts, want_status, want_log, want_notify=None,
         check(needle in log, f"log has: {needle}")
     if want_notify:
         check(want_notify in r.stdout, "notification")
-        check("NOTIFY: Payload Updater 0.1.0 by Knutwurst\nCopyright (C) 2026 Knutwurst" in r.stdout, "startup popup")
+        check("NOTIFY: Payload Updater 0.1.1 by Knutwurst\nCopyright (C) 2026 Knutwurst" in r.stdout, "startup popup")
     check(os.path.exists("build/data/config.txt"), "config.txt exists afterwards")
     return fails
 

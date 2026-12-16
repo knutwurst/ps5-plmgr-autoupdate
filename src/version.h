@@ -5,7 +5,7 @@
 #ifndef AU_VERSION_H
 #define AU_VERSION_H
 
-#define AU_VERSION "0.1.0"
+#define AU_VERSION "0.1.1"
 #define AU_NAME "Payload Updater"
 #define AU_AUTHOR "Knutwurst"
 #define AU_COPYRIGHT "Copyright (C) 2026 Knutwurst"
