@@ -1,0 +1,276 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 Knutwurst
+ *
+ * Updates the installed payloads through the Payload Manager's HTTP API and
+ * exits. Never starts or stops anything.
+ */
+#include "au.h"
+#include "http.h"
+#include "platform.h"
+#include "version.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+#ifndef AU_DATA_DIR
+#define AU_DATA_DIR "/data/ps5-plmgr-autoupdate"
+#endif
+#ifndef AU_START_DELAY_S
+#define AU_START_DELAY_S 10
+#endif
+#ifndef AU_RETRY_S
+#define AU_RETRY_S 5
+#endif
+#ifndef AU_BUSY_WAIT_S
+#define AU_BUSY_WAIT_S 20
+#endif
+#define AU_INFO_TRIES 12
+#define AU_BUSY_TRIES 5
+#define AU_MAX_SOURCES 16
+#define AU_LOG_ROTATE (64 * 1024)
+#define AU_BUF (256 * 1024)
+
+#define LOG_FILE  AU_DATA_DIR "/update.log"
+#define LOG_OLD   AU_DATA_DIR "/update.log.old"
+#define SKIP_FILE AU_DATA_DIR "/skip.txt"
+
+static FILE *g_log;
+
+static void
+logf_(const char *fmt, ...) {
+    char      line[512], ts[32];
+    time_t    t = time(NULL);
+    struct tm tm;
+    va_list   ap;
+
+    gmtime_r(&t, &tm);
+    strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%SZ", &tm);
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof(line), fmt, ap);
+    va_end(ap);
+    printf("%s %s\n", ts, line);
+    if (g_log) {
+        fprintf(g_log, "%s %s\n", ts, line);
+        fflush(g_log);
+    }
+}
+
+static void
+open_log(void) {
+    struct stat st;
+
+    mkdir(AU_DATA_DIR, 0755);
+    if (!stat(LOG_FILE, &st) && st.st_size > AU_LOG_ROTATE) {
+        unlink(LOG_OLD);
+        rename(LOG_FILE, LOG_OLD);
+    }
+    g_log = fopen(LOG_FILE, "a");
+}
+
+static int
+load_skiplist(char ids[][AU_ID_MAX]) {
+    char   text[4096];
+    size_t n;
+    FILE  *f = fopen(SKIP_FILE, "r");
+
+    if (!f) {
+        f = fopen(SKIP_FILE, "w");
+        if (f) {
+            fputs("# Catalog ids that must not be updated automatically,\n"
+                  "# one per line. Example:\n"
+                  "# kstuff-ng\n", f);
+            fclose(f);
+        }
+        return 0;
+    }
+    n = fread(text, 1, sizeof(text), f);
+    fclose(f);
+    return au_parse_skiplist(text, n, ids, AU_MAX_SKIP);
+}
+
+/* 0 = reply with body, -1 = no usable reply */
+static int
+call(const char *method, const char *path, int timeout_s, char *buf,
+     const char **body, size_t *blen, int *status) {
+    return au_http(method, path, timeout_s, buf, AU_BUF, status, body, blen);
+}
+
+static int
+seen_source(char src[][AU_URL_MAX], int *nsrc, const char *url) {
+    for (int i = 0; i < *nsrc; i++)
+        if (!strcmp(src[i], url)) return 1;
+    if (*nsrc < AU_MAX_SOURCES) {
+        snprintf(src[*nsrc], AU_URL_MAX, "%s", url);
+        (*nsrc)++;
+    }
+    return 0;
+}
+
+/* returns 1 updated, 0 nothing changed, -1 failed */
+static int
+update_slot(const au_item *item, const au_slot *s, char *buf, char *summary,
+            size_t scap) {
+    char enc[AU_SLOT_MAX * 3], path[AU_SLOT_MAX * 3 + 32];
+
+    if (au_urlencode(s->slot, enc, sizeof(enc))) return -1;
+    snprintf(path, sizeof(path), "api/v1/update?slot=%s", enc);
+
+    for (int attempt = 1; attempt <= AU_BUSY_TRIES; attempt++) {
+        const char *body;
+        size_t      blen;
+        int         status;
+        au_update   up;
+        char        err[AU_CODE_MAX];
+
+        if (call("POST", path, 180, buf, &body, &blen, &status)) {
+            logf_("%s: FAILED, no usable reply from the Payload Manager. The "
+                  "update may still have finished, the next run checks again",
+                  item->id);
+            return -1;
+        }
+        if (!au_parse_update(body, blen, &up, err, sizeof(err))) {
+            if (!up.updated) {
+                logf_("%s: nothing to update (%s)", item->id, s->installed);
+                return 0;
+            }
+            logf_("%s: updated %s -> %s", item->id,
+                  up.previous[0] ? up.previous : s->installed,
+                  up.version[0] ? up.version : s->latest);
+            snprintf(summary + strlen(summary), scap - strlen(summary),
+                     "%s%s", summary[0] ? ", " : "", item->id);
+            return 1;
+        }
+        if (!strcmp(err, "busy") && attempt < AU_BUSY_TRIES) {
+            logf_("%s: Payload Manager is busy, retry %d of %d in %d s",
+                  item->id, attempt, AU_BUSY_TRIES - 1, AU_BUSY_WAIT_S);
+            sleep(AU_BUSY_WAIT_S);
+            continue;
+        }
+        logf_("%s: FAILED %s -> %s: %s (HTTP %d), skipped", item->id,
+              s->installed, s->latest, err, status);
+        return -1;
+    }
+    return -1;
+}
+
+int
+main(void) {
+    static char skip[AU_MAX_SKIP][AU_ID_MAX];
+    static char sources[AU_MAX_SOURCES][AU_URL_MAX];
+    static au_item items[AU_MAX_ITEMS];
+    au_slot        slots[AU_MAX_SLOTS];
+    char          *buf = malloc(AU_BUF);
+    const char    *body;
+    size_t         blen;
+    int            status, nskip, nitems = 0, trunc = 0, nsrc = 0;
+    int            updated = 0, failed = 0, enabled = 0, ok = 0;
+    char           ver[32], summary[160] = "", msg[256];
+
+    open_log();
+    logf_("ps5-plmgr-autoupdate %s started", AU_VERSION);
+    if (!buf) { logf_("out of memory"); return 1; }
+
+    au_platform_set_name("plmgr-autoupdate");
+    if (au_platform_other_running("plmgr-autoupdate")) {
+        logf_("another instance is running, exiting");
+        return 0;
+    }
+
+    sleep(AU_START_DELAY_S);
+
+    for (int i = 0; i < AU_INFO_TRIES && !ok; i++) {
+        if (i) sleep(AU_RETRY_S);
+        if (!call("GET", "api/v1/info", 10, buf, &body, &blen, &status) &&
+            !au_parse_info(body, blen, &enabled, ver, sizeof(ver)))
+            ok = 1;
+    }
+    if (!ok) {
+        logf_("Payload Manager API not reachable on 127.0.0.1:%d, exiting",
+              AU_PM_PORT);
+        return 0;
+    }
+    if (!enabled) {
+        logf_("the Payload API is turned off in the Payload Manager "
+              "settings, exiting");
+        return 0;
+    }
+    logf_("Payload Manager %s, API enabled", ver);
+
+    nskip = load_skiplist(skip);
+    logf_("skip list: %d entr%s (%s)", nskip, nskip == 1 ? "y" : "ies",
+          SKIP_FILE);
+
+    if (call("GET", "list_payloads", 30, buf, &body, &blen, &status) ||
+        status != 200 ||
+        au_parse_installed(body, blen, items, AU_MAX_ITEMS, &nitems, &trunc)) {
+        logf_("could not read the installed payloads, exiting");
+        return 0;
+    }
+    if (trunc) logf_("more than %d payloads installed, the rest is ignored",
+                     AU_MAX_ITEMS);
+
+    for (int i = 0; i < nitems; i++) {
+        const au_item *it = &items[i];
+        char           path[160], err[AU_CODE_MAX];
+        int            nslots = 0, refresh;
+
+        if (!strcmp(it->id, AU_SELF_ID) || !strcmp(it->id, "pldmgr")) continue;
+        if (au_is_skipped(it->id, (const char (*)[AU_ID_MAX])skip, nskip)) {
+            logf_("%s: on the skip list", it->id);
+            continue;
+        }
+        /* refresh=1 once per source: it only reloads the catalogs of the
+         * copies asked about, and is rate-limited to once per 2 minutes */
+        refresh = !seen_source(sources, &nsrc, it->source_url);
+        snprintf(path, sizeof(path), "api/v1/status?id=%s%s", it->id,
+                 refresh ? "&refresh=1" : "");
+        if (call("GET", path, refresh ? 120 : 30, buf, &body, &blen,
+                 &status) ||
+            au_parse_status(body, blen, slots, AU_MAX_SLOTS, &nslots, err,
+                            sizeof(err))) {
+            logf_("%s: status failed (%s), skipped", it->id,
+                  status ? "bad reply" : "no reply");
+            failed++;
+            continue;
+        }
+        for (int k = 0; k < nslots; k++) {
+            const au_slot *s = &slots[k];
+            int            r;
+
+            if (!s->is_repo) continue; /* local copies have no catalog */
+            if (s->stale) {
+                logf_("%s: catalog could not be refreshed, no check possible",
+                      it->id);
+                failed++;
+                continue;
+            }
+            if (!s->update_available) continue;
+            if (!au_should_update(s)) {
+                logf_("%s: update %s -> %s exists but cannot be installed (%s)",
+                      it->id, s->installed, s->latest,
+                      s->reason[0] ? s->reason : "not updatable");
+                continue;
+            }
+            r = update_slot(it, s, buf, summary, sizeof(summary));
+            if (r > 0) updated++;
+            else if (r < 0) failed++;
+        }
+    }
+
+    logf_("done: %d updated, %d failed", updated, failed);
+    if (updated)
+        snprintf(msg, sizeof(msg), "Payload updates: %d installed (%s), %d "
+                 "failed", updated, summary, failed);
+    else if (failed)
+        snprintf(msg, sizeof(msg), "Payload updates: nothing installed, %d "
+                 "failed. See update.log", failed);
+    else
+        snprintf(msg, sizeof(msg), "Payload updates: everything is up to date");
+    au_platform_notify(msg);
+    return 0;
+}
