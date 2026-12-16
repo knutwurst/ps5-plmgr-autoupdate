@@ -12,6 +12,15 @@ the autoload list and it runs on its own.
 By default it updates everything. A short config file lets you update only the
 payloads you name, or everything except the ones you name.
 
+<p align="center">
+  <a href="https://github.com/Knutwurst/ps5-plmgr-autoupdate/releases/latest">
+    <img src="https://img.shields.io/badge/Download-latest%20release-22c55e?style=for-the-badge&logo=github&logoColor=white" alt="Download the latest release" height="42">
+  </a>
+  <a href="https://ko-fi.com/knutwurst">
+    <img src="https://img.shields.io/badge/Ko--fi-Support%20me-00BFA5?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support me on Ko-fi" height="42">
+  </a>
+</p>
+
 ## Requirements
 
 - Payload Manager 0.6.5 or newer, the first version with the Payload API.
@@ -141,6 +150,16 @@ and include a run of the whole program against a mock Payload Manager.
 ```sh
 make test
 ```
+
+## Support
+
+If this saves you time, you can buy me a coffee*:
+
+<p align="center">
+  <a href="https://ko-fi.com/knutwurst"><img src="https://img.shields.io/badge/Ko--fi-knutwurst-00BFA5?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support me on Ko-fi" height="42"></a>
+</p>
+
+<sub>*It does not have to be a generous donation. A few cents show me who is interested in further development. So the motivation stays and I know that I am not programming for the bin ;)</sub>
 
 ## License
 
