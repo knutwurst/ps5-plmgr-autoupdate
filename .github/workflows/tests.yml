@@ -1,0 +1,23 @@
+name: Host tests
+
+on:
+  push:
+    paths-ignore:
+      - "**/*.md"
+  pull_request:
+    paths-ignore:
+      - "**/*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Releases are built on the maintainer's machine with scripts/release.sh.
+# This only runs the host tests, which need no SDK.
+jobs:
+  host-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests and mock run (ASan, UBSan)
+        run: make test

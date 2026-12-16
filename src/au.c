@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 Knutwurst
+ * Additional terms under section 7 of the GPL apply, see the NOTICE file.
  */
 #include "au.h"
 #include "json.h"

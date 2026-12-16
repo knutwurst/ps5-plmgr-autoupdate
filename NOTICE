@@ -1,0 +1,36 @@
+ps5-plmgr-autoupdate
+Copyright (C) 2026 Knutwurst
+https://github.com/Knutwurst/ps5-plmgr-autoupdate
+
+ps5-plmgr-autoupdate is free software under the GNU General Public License
+version 3 or, at your option, any later version. See LICENSE.
+
+
+Additional terms under section 7 of the GNU GPL
+
+These terms apply to all material in ps5-plmgr-autoupdate written by
+Knutwurst, as permitted by sections 7(b) and 7(c) of the GPL.
+
+1. Author attribution (section 7(b)). Every copy and every modified
+   version, in source or object form, must:
+
+   a) keep the notice "Copyright (C) 2026 Knutwurst" in each source file
+      that contains material from ps5-plmgr-autoupdate, and
+
+   b) show the attribution
+
+          ps5-plmgr-autoupdate · Copyright © 2026 Knutwurst
+          https://github.com/Knutwurst/ps5-plmgr-autoupdate
+
+      in its Appropriate Legal Notices. For this program these are the
+      first line it writes to its log file at every start, and the
+      license section of the README.
+
+   A modified version may add its own name, authors and copyright lines
+   next to this attribution.
+
+2. Marking of modified versions (section 7(c)). A modified version must
+   not present itself as the original ps5-plmgr-autoupdate or present its
+   changes as the work of Knutwurst. Its README and its Appropriate Legal
+   Notices must say that it is a modified version of
+   ps5-plmgr-autoupdate and since when.

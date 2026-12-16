@@ -1,57 +1,53 @@
 # ps5-plmgr-autoupdate
 
-A PS5 payload that keeps the payloads in your
+**Payload Updater** keeps the payloads in your
 [PS5 Payload Manager](https://github.com/itsPLK/ps5-payload-manager) up to
-date. The Payload Manager updates payloads one at a time. This one checks all
-of them in one go: put it at the end of the autoload list, and every time you
-jailbreak, it installs the updates that are waiting and exits.
+date.
 
-By default it updates everything. You can change that in a small config file:
-update only the payloads you name, or everything except the ones you name.
+The Payload Manager updates one payload at a time. This is a small payload
+that does the whole round for you: it checks every installed payload, installs
+the newer versions through the Payload Manager and exits. Add it to the end of
+the autoload list and it runs on its own.
 
-It starts nothing and stops nothing. An updated payload runs its new version
-the next time it starts.
+By default it updates everything. A short config file lets you update only the
+payloads you name, or everything except the ones you name.
 
 ## Requirements
 
-- Payload Manager 0.6.5 or newer. This is the first version with the Payload
-  API.
-- The Payload API turned on in the Payload Manager's settings. It is on by
-  default. If it is off, the updater writes that to its log and exits.
+- Payload Manager 0.6.5 or newer, the first version with the Payload API.
+- The Payload API switched on in the Payload Manager settings. It is on by
+  default. If it is off, the updater says so in its log and exits.
 
-Tested on firmware 11.60 with Payload Manager 0.6.6.
+Tested with Payload Manager 0.6.6.
 
 ## Install
 
-1. In the Payload Manager, add this custom source:
+1. In the Payload Manager, add this source:
 
    ```text
    https://github.com/Knutwurst/ps5-plmgr-autoupdate/releases/latest/download/payloads.json
    ```
 
-2. Install "Payload Updater" from that source.
-3. Start it once by hand and read the log (see below). It creates its config
-   file on the first start.
-4. Add it to the **end** of the autoload list. If your other payloads need
-   time to start first, put a delay entry in front of it. The updater also
-   waits 10 seconds on its own, and up to another minute for the Payload
-   Manager to answer.
+2. Install "Payload Updater" from it.
+3. Run it once by hand and look at the log. It creates its config file on the
+   first run.
+4. Add it to the **end** of the autoload list. If the payloads before it need
+   time to start, put a delay entry in front. The updater also waits 10
+   seconds on its own, and up to a minute more for the Payload Manager to
+   answer.
 
-The updater does not update itself, because it would replace the file it is
-running from. Update it with the Update button in the Payload Manager.
+The updater does not update itself. Use the Update button in the Payload
+Manager for that.
 
 ## Configuration
 
-The config file is `/data/ps5-plmgr-autoupdate/config.txt`. The updater
-creates it on the first start. Edit it over FTP or any other way you reach
-`/data`. Changes apply on the next start.
-
-Default content:
+`/data/ps5-plmgr-autoupdate/config.txt`, created on the first run. Edit it
+over FTP or any other way you reach `/data`. Changes apply on the next run.
 
 ```text
 mode = all
-# skip = kstuff-ng
-# only = onionhen ftpsrv
+# skip = ftpsrv
+# only = ftpsrv nanodns
 ```
 
 | Key | Meaning |
@@ -61,75 +57,72 @@ mode = all
 | `skip = ...` | Never update these. Works in both modes and wins over `only`. |
 | `only = ...` | The payloads to update in `only` mode. |
 
-The ids are the catalog ids of the payloads, for example `kstuff-ng`,
-`onionhen` or `ftpsrv`. Separate them with spaces or commas. `skip` and `only`
-may appear on several lines. `#` starts a comment.
+Use the catalog id of a payload, for example `ftpsrv`, `nanodns` or `elfldr`.
+Separate ids with spaces or commas. `skip` and `only` may appear on several
+lines, and `#` starts a comment. The log lists every id it looks at.
 
-Everything except kstuff-ng and onionhen:
+Everything except two payloads:
 
 ```text
 mode = all
-skip = kstuff-ng, onionhen
+skip = ftpsrv, nanodns
 ```
 
-Only these two, nothing else:
+Only these two:
 
 ```text
 mode = only
-only = kstuff-ng onionhen
+only = ftpsrv nanodns
 ```
 
-If you are not sure about an id, the log lists every payload it looks at.
+The updater errs on the side of doing nothing. If `mode` is neither `all` nor
+`only`, or a list has more than 64 ids, or the file is larger than 16 KB, it
+updates nothing and says why in the log. Unknown keys and ids with odd
+characters are ignored and counted in the log.
 
-If `mode` is anything other than `all` or `only` (a typo, for example), the
-updater updates nothing and says so in the log. Unknown keys and ids with odd
-characters are ignored and counted in the log. In `only` mode with an empty
-`only` list, nothing is updated.
+## How it works
 
-## What it does on each start
-
-1. Waits a few seconds, then asks the Payload Manager for its API status. If
-   the API is off or does not answer, it logs that and exits.
-2. Reads `config.txt`.
-3. Reads the list of installed payloads.
-4. For each payload that the config allows, it asks for the update status. It
-   asks the Payload Manager to refresh the catalog once per source, because
-   the Payload Manager limits refreshes to one every two minutes.
-5. If a newer version exists and the catalog could be checked, it asks the
+1. It waits a few seconds, then asks the Payload Manager for its API status.
+2. It reads `config.txt` and the list of installed payloads.
+3. For each payload the config allows, it asks whether a newer version exists.
+   It has the catalog refreshed once per source, because the Payload Manager
+   allows one refresh every two minutes.
+4. If there is a newer version and the catalog could be checked, it asks the
    Payload Manager to install it. The Payload Manager downloads the file,
-   verifies its checksum and replaces the old version. If anything fails, the
+   verifies the checksum and replaces the old version. If anything fails, the
    old version stays. If the Payload Manager is busy, the updater waits and
    tries again, up to four times.
-6. Shows one notification and exits.
+5. It shows one notification and exits.
 
-Each payload is tried at most once per start. A failed update is logged and
-skipped, never repeated.
+Every payload is tried at most once per run. A failed update is logged and
+skipped, not repeated. An updated payload uses its new version the next time
+it starts.
 
 ## Log
 
-`/data/ps5-plmgr-autoupdate/update.log` has one line per event with a UTC
-timestamp, for example:
+`/data/ps5-plmgr-autoupdate/update.log`, one line per event with a UTC
+timestamp:
 
 ```text
 2026-12-16 13:42:15Z Payload Manager 0.6.6, API enabled
 2026-12-16 13:42:15Z config /data/ps5-plmgr-autoupdate/config.txt: mode all, 0 skip, 0 only
-2026-12-16 13:42:29Z onionhen: updated v1.0.0-beta7 -> v1.0.0-beta8
+2026-12-16 13:42:29Z ftpsrv: updated v0.21 -> v0.22
 2026-12-16 13:42:29Z done: 1 updated, 0 failed
 ```
 
-Once the file passes 64 KB, it moves to `update.log.old`.
+At 64 KB the file moves to `update.log.old`.
 
-## What it never does
+## What it does not do
 
-- Start, stop or restart a payload.
-- Touch the Payload Manager's own files or the autoloader directories. It
+- It does not start, stop or restart any payload.
+- It does not touch the files of the Payload Manager or the autoloader. It
   uses only the Payload Manager's HTTP API.
-- Update payloads you uploaded by hand ("local" copies). They have no source
-  to update from.
-- Update the Payload Manager. It updates itself.
-- Contact the internet. It talks only to the Payload Manager on the console,
-  and the Payload Manager does the downloads.
-- Run twice at once. A second instance exits.
+- It does not update payloads you uploaded by hand ("local" copies). They have
+  no source to update from.
+- It does not update the Payload Manager. That one updates itself.
+- It does not use the internet. It talks to the Payload Manager on the
+  console, and the Payload Manager does the downloading.
+- It does not run twice at once. A second instance exits.
 
 ## Build
 
@@ -139,8 +132,8 @@ Needs the [PS5 payload SDK](https://github.com/ps5-payload-dev/sdk).
 PS5_PAYLOAD_SDK=/path/to/sdk make all
 ```
 
-The tests run on the host with AddressSanitizer and UBSan and need no SDK.
-They include a run of the whole program against a mock Payload Manager.
+The tests need no SDK. They run on the host with AddressSanitizer and UBSan,
+and include a run of the whole program against a mock Payload Manager.
 
 ```sh
 make test
@@ -148,4 +141,11 @@ make test
 
 ## License
 
-GPL-3.0-or-later.
+GNU General Public License v3.0 or later, see [LICENSE](LICENSE).
+
+Additional terms under section 7 of the GPL apply, see [NOTICE](NOTICE).
+Forks are welcome. They keep my copyright notices and the attribution below,
+and they say that they are a modified version.
+
+> ps5-plmgr-autoupdate · Copyright © 2026 Knutwurst
+> https://github.com/Knutwurst/ps5-plmgr-autoupdate

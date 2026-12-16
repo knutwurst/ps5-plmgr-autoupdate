@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Knutwurst
+# Additional terms under section 7 of the GPL apply, see the NOTICE file.
 """Writes payloads.json for the PS5 Payload Manager's custom sources.
 
 The release job attaches it next to the ELF, so
@@ -33,8 +36,9 @@ def main():
             "url": f"{repo_url}/releases/download/{args.tag}/{elf.name}",
             "version": f"v{args.version}",
             "last_update": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"),
-            "description": "Put it last in the autoload list. It updates every installed "
-                           "payload that has a newer version, writes a log and exits.",
+            "description": "Updates the payloads installed in the Payload Manager. "
+                           "Put it at the end of the autoload list: it installs the "
+                           "newer versions, writes a log and exits.",
             "category": "Utilities & Tools",
             "checksum": digest,
             "author": "Knutwurst",

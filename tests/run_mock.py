@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Knutwurst
+# Additional terms under section 7 of the GPL apply, see the NOTICE file.
 # Runs the host build of the updater against a mock Payload Manager and
 # checks which requests it sent and what it logged.
 import json, os, shutil, subprocess, sys, threading

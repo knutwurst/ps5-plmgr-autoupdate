@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 Knutwurst
+ * Additional terms under section 7 of the GPL apply, see the NOTICE file.
  *
  * Updates the installed payloads through the Payload Manager's HTTP API and
  * exits. Never starts or stops anything.
@@ -79,11 +80,11 @@ static const char CONFIG_TEMPLATE[] =
     "# mode = only  update only the ids listed under \"only\"\n"
     "#\n"
     "# \"skip\" ids are never updated, in both modes. Use catalog ids, for\n"
-    "# example kstuff-ng or onionhen. Separate ids with spaces or commas. The\n"
+    "# example ftpsrv or nanodns. Separate ids with spaces or commas. The\n"
     "# keys may appear more than once.\n"
     "mode = all\n"
-    "# skip = kstuff-ng\n"
-    "# only = onionhen ftpsrv\n";
+    "# skip = ftpsrv\n"
+    "# only = ftpsrv nanodns\n";
 
 static void
 load_config(au_config *cfg) {
@@ -198,7 +199,9 @@ main(void) {
     char           ver[32], summary[160] = "", msg[256];
 
     open_log();
-    logf_("ps5-plmgr-autoupdate %s started", AU_VERSION);
+    logf_("ps5-plmgr-autoupdate %s \xC2\xB7 Copyright \xC2\xA9 2026 Knutwurst \xC2\xB7 "
+          "https://github.com/Knutwurst/ps5-plmgr-autoupdate", AU_VERSION);
+    logf_("started");
     if (!buf) { logf_("out of memory"); return 1; }
 
     au_platform_set_name("plmgr-autoupdate");

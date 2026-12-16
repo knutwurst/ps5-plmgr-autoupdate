@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 Knutwurst
+ * Additional terms under section 7 of the GPL apply, see the NOTICE file.
  *
  * Parsing of the Payload Manager's answers and the update decision.
  * No I/O in here, so it runs unchanged in the host tests.

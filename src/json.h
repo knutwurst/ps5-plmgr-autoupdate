@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 Knutwurst
+ * Additional terms under section 7 of the GPL apply, see the NOTICE file.
  *
  * Minimal JSON reader. It never reads outside the (pointer, length) span it
  * is given and never allocates. Values are handed out as raw spans.
