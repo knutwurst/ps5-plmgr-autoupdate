@@ -16,9 +16,7 @@ payloads you name, or everything except the ones you name.
   <a href="https://github.com/Knutwurst/ps5-plmgr-autoupdate/releases/latest">
     <img src="https://img.shields.io/badge/Download-latest%20release-22c55e?style=for-the-badge&logo=github&logoColor=white" alt="Download the latest release" height="42">
   </a>
-  <a href="https://ko-fi.com/knutwurst">
-    <img src="https://img.shields.io/badge/Ko--fi-Support%20me-00BFA5?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support me on Ko-fi" height="42">
-  </a>
+  <a href="https://ko-fi.com/knutwurst"><img src="https://img.shields.io/badge/%E2%98%95%20Buy%20me%20a%20coffee-on%20Ko--fi-00BFA5?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support me on Ko-fi" height="56"></a>
 </p>
 
 ## Requirements
@@ -156,7 +154,7 @@ make test
 If this saves you time, you can buy me a coffee*:
 
 <p align="center">
-  <a href="https://ko-fi.com/knutwurst"><img src="https://img.shields.io/badge/Ko--fi-knutwurst-00BFA5?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support me on Ko-fi" height="42"></a>
+  <a href="https://ko-fi.com/knutwurst"><img src="https://img.shields.io/badge/%E2%98%95%20Buy%20me%20a%20coffee-on%20Ko--fi-00BFA5?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support me on Ko-fi" height="56"></a>
 </p>
 
 <sub>*It does not have to be a generous donation. A few cents show me who is interested in further development. So the motivation stays and I know that I am not programming for the bin ;)</sub>
